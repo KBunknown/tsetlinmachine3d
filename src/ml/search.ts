@@ -19,19 +19,19 @@ import { BayesianOptimizer } from './optimizers/bayesian';
 import { BaselineOptimizer } from './optimizers/baseline';
 
 export const DEFAULT_BOUNDS: HyperBounds = {
-  clauses: [10, 300],
-  T: [2, 60],
-  s: [1.5, 12],
-  epochs: [5, 60],
-  bitsPerFeature: [2, 8],
+  clauses: [20, 300],
+  T: [50, 400],
+  s: [2, 12],
+  epochs: [10, 60],
+  bitsPerFeature: [3, 8],
 };
 
 export const DEFAULT_HP: HyperParams = {
-  clauses: 50,
-  T: 15,
-  s: 3.9,
-  epochs: 20,
-  bitsPerFeature: 4,
+  clauses: 80,
+  T: 120,
+  s: 4,
+  epochs: 30,
+  bitsPerFeature: 5,
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -116,9 +116,14 @@ export class SearchContext {
   makeEvaluator(): EvaluateFn {
     return (position: number[]): Candidate => {
       const hp = positionToHP(position);
+      // Cap clauses/epochs for responsiveness, but scale T with the clause cap
+      // so the clauses/T ratio (which drives calibration) is preserved.
+      const cappedClauses = Math.min(hp.clauses, this.evalClauseCap);
+      const tScale = cappedClauses / hp.clauses;
       const evalHP: HyperParams = {
         ...hp,
-        clauses: Math.min(hp.clauses, this.evalClauseCap),
+        clauses: cappedClauses,
+        T: Math.max(2, Math.round(hp.T * tScale)),
         epochs: Math.min(hp.epochs, this.evalEpochCap),
       };
       const { fit, val, bin } = this.encodedFor(hp.bitsPerFeature);

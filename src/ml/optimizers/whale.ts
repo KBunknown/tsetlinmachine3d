@@ -56,7 +56,7 @@ export class WhaleOptimizer implements Optimizer {
             next[d] = this.best.position[d] - A * D;
           } else {
             // explore toward a random whale
-            const rand = this.pos[(Math.random() * n) | 0];
+            const rand = this.pos[this.rng.int(0, n - 1)];
             const D = Math.abs(C * rand[d] - this.pos[i][d]);
             next[d] = rand[d] - A * D;
           }

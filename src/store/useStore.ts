@@ -46,6 +46,7 @@ interface StoreState {
   optimizerKey: OptimizerKey;
   speed: number; // steps per second
   maxIterations: number;
+  showPreview: boolean;
 
   // ---- run state ----
   phase: Phase;
@@ -76,6 +77,9 @@ interface StoreState {
   setTestSplit: (v: number) => void;
   setSeed: (v: number) => void;
   setSpeed: (v: number) => void;
+  setMaxIterations: (v: number) => void;
+  openPreview: () => void;
+  closePreview: () => void;
   start: () => void;
   pause: () => void;
   reset: () => void;
@@ -116,6 +120,7 @@ export const useStore = create<StoreState>((set, get) => ({
   optimizerKey: 'gwo',
   speed: 3,
   maxIterations: 40,
+  showPreview: false,
 
   phase: 'empty',
   iteration: 0,
@@ -143,6 +148,7 @@ export const useStore = create<StoreState>((set, get) => ({
       targetIndex,
       targetValidation: validateTarget(raw, targetIndex),
       phase: 'preview',
+      showPreview: true,
       caption: 'Demo dataset loaded. Confirm the target column to preprocess.',
       uiError: null,
     });
@@ -169,6 +175,7 @@ export const useStore = create<StoreState>((set, get) => ({
         targetIndex,
         targetValidation: validateTarget(raw, targetIndex),
         phase: 'preview',
+        showPreview: true,
         caption: 'Dataset parsed. Choose your target column, then preprocess.',
         busy: false,
       });
@@ -213,6 +220,7 @@ export const useStore = create<StoreState>((set, get) => ({
         sampleIndex: 0,
         predictionView: view,
         busy: false,
+        showPreview: false,
         caption: 'Baseline RTM trained. Pick an optimiser and press Run.',
       });
     } catch (e) {
@@ -221,9 +229,18 @@ export const useStore = create<StoreState>((set, get) => ({
   },
 
   setOptimizer: (k) => set({ optimizerKey: k }),
-  setTestSplit: (v) => set({ testSplit: v }),
-  setSeed: (v) => set({ seed: v }),
+  setTestSplit: (v) => {
+    set({ testSplit: v });
+    if (get().dataset) get().confirmTarget();
+  },
+  setSeed: (v) => {
+    set({ seed: v });
+    if (get().dataset) get().confirmTarget();
+  },
   setSpeed: (v) => set({ speed: v }),
+  setMaxIterations: (v) => set({ maxIterations: v }),
+  openPreview: () => set({ showPreview: true }),
+  closePreview: () => set({ showPreview: false }),
 
   start: () => {
     const { dataset, _ctx, optimizerKey, seed, phase } = get();

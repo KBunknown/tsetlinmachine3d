@@ -35,13 +35,19 @@ columns are already 0/1 bits. For each bit we expose a **literal** and its
 ## The (weighted) Regression Tsetlin Machine
 
 - `m` clauses. Each clause `j` owns one Tsetlin Automaton per literal, state in
-  `[1 .. 2N]` (`N` = `statesPerTA`). A literal is **included** iff state > N.
+  `[1 .. 2N]` (`N` = 100). A literal is **included** iff state > N.
 - Clause output `C_j(x) = AND` of all included literals' values (1/0). An empty
   clause outputs 1 during training and 0 at inference (avoids degenerate all-on).
-- Each clause has an integer **weight** `w_j` (can be negative) → contribution
-  sign and strength.
-- Normalized prediction `p = clip( (1/T) * Σ_j w_j · C_j(x), 0, 1 )`.
+- Each clause has a fixed **polarity** `p_j ∈ {+1, −1}` (alternating, so half the
+  clauses raise and half lower the prediction) and a **non-negative integer
+  weight** `w_j ∈ [1, weightCap]` (`weightCap = 8`) giving its strength.
+- Normalized prediction `p = clip( (1/T) * Σ_j p_j · w_j · C_j(x), 0, 1 )`.
 - Final prediction `ŷ = yMin + p · (yMax - yMin)`.
+
+Because weights are bounded by `weightCap`, the calibrated value of `T` scales
+with the number of clauses — hence the `T` search range is `[50, 400]`. During
+candidate evaluation the clause count is capped for speed and `T` is scaled by
+the same factor to preserve the clauses/T ratio.
 
 ### Training (error-driven feedback)
 
@@ -49,14 +55,13 @@ Target normalized to `t = (y - yMin)/(yMax - yMin) ∈ [0,1]`. Per sample:
 
 1. Forward pass → `p`, error `e = t - p`.
 2. With probability `|e|` select clauses to give feedback (more error → more
-   updates), in the direction that reduces error:
-   - If `e > 0` (under-predicting): on clauses we want to **activate / push up**,
-     give **Type I** feedback — reinforce (increment) automata for literals that
-     are *true* in `x` and, with prob `1/s`, weaken others; this makes clauses
-     recognise the pattern and fire. Nudge `w_j` up for clauses that help.
-   - If `e < 0` (over-predicting): give **Type II** feedback — include literals
-     that are currently *false* in `x` so the clause deactivates on this input;
-     nudge `w_j` down for clauses that hurt.
+   updates). For each selected clause we decide whether *raising* its activation
+   would reduce the error — `wantActive = (e > 0) ? (p_j = +1) : (p_j = −1)`:
+   - If `wantActive`: give **Type I** feedback — reinforce automata for literals
+     true in `x` (prob `(s−1)/s`) and forget others (prob `1/s`) so the clause
+     learns to fire on this pattern; increment its weight if it fired.
+   - Otherwise: give **Type II** feedback — include a literal currently *false*
+     in `x` so the clause stops matching here; decrement its weight if it fired.
 3. `s` (specificity) controls the granularity/fine-ness of pattern learning.
    `T` controls how many clause votes are needed to reach the top of the range.
 
@@ -68,11 +73,11 @@ the continuous output.
 
 | name      | meaning                              | typical range |
 |-----------|--------------------------------------|---------------|
-| clauses   | number of clauses `m`                | 10 – 300      |
-| T         | summation threshold                  | 1 – 60        |
-| s         | specificity                          | 1.5 – 12      |
-| epochs    | training passes                      | 5 – 60        |
-| bitsPerFeature | booleanization resolution       | 2 – 8         |
+| clauses   | number of clauses `m`                | 20 – 300      |
+| T         | summation threshold                  | 50 – 400      |
+| s         | specificity                          | 2 – 12        |
+| epochs    | training passes                      | 10 – 60       |
+| bitsPerFeature | booleanization resolution       | 3 – 8         |
 
 ## Metrics (regression)
 
